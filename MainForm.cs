@@ -58,6 +58,11 @@ public sealed class MainForm : Form
     private readonly System.Windows.Forms.Timer _overlayTimer = new() { Interval = 150 };
     private readonly System.Windows.Forms.Timer _scheduleTimer = new() { Interval = 1000 };
     private readonly System.Windows.Forms.Timer _maintenanceTimer = new() { Interval = 500 };
+    private readonly System.Windows.Forms.Timer _teamRecoveryTimer = new() { Interval = 30000 };
+    private CancellationTokenSource? _teamRecoveryCts;
+    private bool _isTeamRecoveryRunning;
+    private bool _isTeamRecoveryEnabled;
+    private DateTime _nextTeamRecoveryCheckAt = DateTime.MinValue;
 
     // Header update & Chống BAN IP controls
     private Button _btnCheckUpdate = null!;
@@ -105,6 +110,7 @@ public sealed class MainForm : Form
 
     private NumericUpDown _numWindowDelayMs = null!;
     private NumericUpDown _numLogAllDelaySec = null!;
+    private Button _btnTeamRecovery = null!;
 
     // Config Bank (.ini): hỗ trợ chọn cả thư mục hoặc chọn từng file theo số lượng
     private TextBox _txtConfigBankDir = null!;
@@ -180,6 +186,8 @@ public sealed class MainForm : Form
             _overlayTimer.Stop();
             _scheduleTimer.Stop();
             _maintenanceTimer.Stop();
+            _teamRecoveryTimer.Stop();
+            _teamRecoveryCts?.Cancel();
             ClearAllOverlays();
             _autoFindCts?.Cancel();
             _launchCts?.Cancel();
@@ -995,6 +1003,13 @@ public sealed class MainForm : Form
         topActionRow.Controls.Add(_numWindowDelayMs);
         topActionRow.Controls.Add(MakeFieldLabel("Log All (s):"));
         topActionRow.Controls.Add(_numLogAllDelaySec);
+        _btnTeamRecovery = MakeCompactControlButton(
+            "Tự tổ đội: Tắt",
+            Color.White,
+            ThemeColors.TextSecondary,
+            Color.FromArgb(239, 246, 255),
+            hasBorder: true);
+        topActionRow.Controls.Add(_btnTeamRecovery);
 
         // VÙNG B: Config Bank — cho phép chọn cả thư mục HOẶC chọn từng file Config theo số lượng
         var configBankRow = new TableLayoutPanel
@@ -1264,8 +1279,10 @@ public sealed class MainForm : Form
         _btnToggleControl.Click += (_, _) => ToggleControlState();
         _btnCreateGroup.Click += (_, _) => OpenCreateGroupDialog();
         _chkOnlyAllaAi.CheckedChanged += (_, _) => ApplyFilter();
+        _btnTeamRecovery.Click += (_, _) => ToggleTeamRecovery();
         _overlayTimer.Tick += (_, _) => TickSyncOverlays();
         _scheduleTimer.Tick += async (_, _) => await OnScheduleTimerTickAsync();
+        _teamRecoveryTimer.Tick += async (_, _) => await OnTeamRecoveryTimerTickAsync();
 
         _gridWindows.CurrentCellDirtyStateChanged += (_, _) =>
         {
@@ -2541,6 +2558,137 @@ public sealed class MainForm : Form
     }
 
     #endregion
+
+    private void ToggleTeamRecovery()
+    {
+        _isTeamRecoveryEnabled = !_isTeamRecoveryEnabled;
+        if (_isTeamRecoveryEnabled)
+        {
+            _btnTeamRecovery.Text = "Tự tổ đội: Bật";
+            _btnTeamRecovery.BackColor = ThemeColors.Success;
+            _btnTeamRecovery.ForeColor = Color.White;
+            _btnTeamRecovery.FlatAppearance.BorderSize = 0;
+            _btnTeamRecovery.FlatAppearance.MouseOverBackColor = Color.FromArgb(5, 150, 105);
+            _nextTeamRecoveryCheckAt = DateTime.Now;
+            _teamRecoveryTimer.Start();
+            DebugLogger.Info("Đã bật tự động tổ đội lại khi team không còn tổ đội.");
+            SetStatus("Đang bật chế độ tự tổ đội lại — kiểm tra mỗi 5 phút.", ThemeColors.Success);
+        }
+        else
+        {
+            _teamRecoveryTimer.Stop();
+            _teamRecoveryCts?.Cancel();
+            _btnTeamRecovery.Text = "Tự tổ đội: Tắt";
+            _btnTeamRecovery.BackColor = Color.White;
+            _btnTeamRecovery.ForeColor = ThemeColors.TextSecondary;
+            _btnTeamRecovery.FlatAppearance.BorderSize = 1;
+            _btnTeamRecovery.FlatAppearance.BorderColor = ThemeColors.Border;
+            _btnTeamRecovery.FlatAppearance.MouseOverBackColor = Color.FromArgb(239, 246, 255);
+            DebugLogger.Info("Đã tắt tự động tổ đội lại.");
+            SetStatus("Đã tắt tự động tổ đội lại.", ThemeColors.TextSecondary);
+        }
+    }
+
+    private async Task OnTeamRecoveryTimerTickAsync()
+    {
+        if (!_isTeamRecoveryEnabled || _isTeamRecoveryRunning)
+            return;
+        if (DateTime.Now < _nextTeamRecoveryCheckAt)
+            return;
+
+        await RunTeamRecoveryCheckAsync();
+    }
+
+    private async Task RunTeamRecoveryCheckAsync()
+    {
+        if (!_isControlling)
+        {
+            _nextTeamRecoveryCheckAt = DateTime.Now.AddMinutes(5);
+            SetStatus("Tự tổ đội đang chờ — hãy bật điều khiển nhóm/team.", ThemeColors.Warning);
+            return;
+        }
+
+        var targets = GetControlledWindows();
+        if (targets.Count == 0)
+        {
+            _nextTeamRecoveryCheckAt = DateTime.Now.AddMinutes(5);
+            SetStatus("Tự tổ đội đang chờ — chưa có tiến trình được điều khiển.", ThemeColors.Warning);
+            return;
+        }
+
+        _isTeamRecoveryRunning = true;
+        _teamRecoveryCts?.Cancel();
+        _teamRecoveryCts = new CancellationTokenSource();
+        CancellationToken ct = _teamRecoveryCts.Token;
+
+        var specs = new List<SettingSyncItemSpec>
+        {
+            new(
+                "Kiểm tra tổ đội thực mỗi 2p (qua kết quả chiến đấu)",
+                "Kiểm tra tổ đội thực mỗi 2p (qua kết quả chiến đấu)",
+                string.Empty,
+                0,
+                SettingCheckState.CheckedNormal),
+            new(
+                "Tự tổ đội nhân vật ngoài bot",
+                "Tự tổ đội nhân vật ngoài bot",
+                string.Empty,
+                0,
+                SettingCheckState.CheckedNormal)
+        };
+
+        int configured = 0;
+        int failed = 0;
+
+        try
+        {
+            for (int i = 0; i < targets.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var target = targets[i];
+                SetStatus(
+                    $"Tự tổ đội [{i + 1}/{targets.Count}] — PID {target.ProcessId}...",
+                    ThemeColors.Primary);
+
+                var verify = await UiAutomationHelper.SyncAndVerifySettingOnWindowAsync(
+                    target.Hwnd,
+                    target.ProcessId,
+                    specs,
+                    new HpSpSyncSpec(null, null, null, null),
+                    syncSubAccounts: true,
+                    closeAfterSync: true,
+                    ct);
+
+                if (verify.OpenedSetting && string.IsNullOrEmpty(verify.Error) && verify.MismatchedNames.Count == 0)
+                    configured++;
+                else
+                    failed++;
+
+                await UiAutomationHelper.QuickSaveF2WindowAsync(target.Hwnd, target.ProcessId, ct);
+            }
+
+            _nextTeamRecoveryCheckAt = DateTime.Now.AddMinutes(5);
+            string result = $"Tự tổ đội — đã kiểm tra {configured}/{targets.Count} tiến trình"
+                + (failed > 0 ? $", lỗi {failed}" : ", tất cả đã đạt cấu hình")
+                + ".";
+            SetStatus(result, failed > 0 ? ThemeColors.Warning : ThemeColors.Success);
+            DebugLogger.Info($"[Tự tổ đội] {result}");
+        }
+        catch (OperationCanceledException)
+        {
+            SetStatus("Tự tổ đội: đã dừng khi tắt chế độ.", ThemeColors.TextSecondary);
+        }
+        catch (Exception ex)
+        {
+            _nextTeamRecoveryCheckAt = DateTime.Now.AddMinutes(5);
+            DebugLogger.Error($"[Tự tổ đội] Lỗi: {ex.Message}");
+            SetStatus($"Tự tổ đội: lỗi — {ex.Message}", ThemeColors.Danger);
+        }
+        finally
+        {
+            _isTeamRecoveryRunning = false;
+        }
+    }
 
     private void SyncOverlaysWithControlledWindows()
     {
