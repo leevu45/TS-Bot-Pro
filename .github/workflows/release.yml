@@ -45,10 +45,13 @@ jobs:
       - name: Publish self-contained Windows executable
         run: dotnet publish BotPro.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.ver.outputs.VERSION }} -o publish
 
-      - name: Package zip
+      - name: Package publish output
         shell: pwsh
         run: |
-          Compress-Archive -Path publish/BotPro.exe -DestinationPath BotPro-${{ steps.ver.outputs.TAG }}.zip -Force
+          if (-not (Test-Path publish/BotPro.exe)) {
+            throw "Published executable was not found."
+          }
+          Compress-Archive -Path publish/* -DestinationPath BotPro-${{ steps.ver.outputs.TAG }}.zip -Force
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
