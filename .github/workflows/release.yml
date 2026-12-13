@@ -1,4 +1,4 @@
-name: Build and Release BotManager
+name: Build and Release BotPro
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
           echo "VERSION=$num" >> $env:GITHUB_OUTPUT
 
       - name: Publish self-contained Windows executable
-        run: dotnet publish BotManager.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.ver.outputs.VERSION }} -o publish
+        run: dotnet publish BotPro.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.ver.outputs.VERSION }} -o publish
 
       - name: Package zip
         shell: pwsh
