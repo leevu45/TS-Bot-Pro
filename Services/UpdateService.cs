@@ -27,7 +27,7 @@ public static class UpdateService
         return client;
     }
 
-    public const string DefaultRepoSlug = "anhtrut/TS-Bot-Manager";
+    public const string DefaultRepoSlug = "leevu45/TS-Bot-Pro";
 
     public static string RepoConfigFile => Path.Combine(AppContext.BaseDirectory, "botmanager.repo.txt");
 
