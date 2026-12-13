@@ -23,7 +23,7 @@ public static class ItemCheckerConfigService
         DefaultSampleFileName);
 
     /// <summary>
-    /// Đảm bảo file mẫu "item checker.ini" luôn tồn tại cạnh BotManager.exe với danh sách ID mặc định.
+    /// Đảm bảo file mẫu "item checker.ini" luôn tồn tại cạnh BotPro.exe với danh sách ID mặc định.
     /// </summary>
     public static string EnsureDefaultSampleFileExists()
     {

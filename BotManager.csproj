@@ -11,7 +11,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ForceDesignerDpiUnaware>false</ForceDesignerDpiUnaware>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <AssemblyName>BotManager</AssemblyName>
+    <AssemblyName>BotPro</AssemblyName>
     <RootNamespace>BotManager</RootNamespace>
     <Version>1.0.14</Version>
     <Description>Bot Manager v1.0.14</Description>

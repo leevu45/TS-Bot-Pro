@@ -157,7 +157,7 @@ public static class UpdateService
         ZipFile.ExtractToDirectory(zipPath, extractDir, overwriteFiles: true);
 
         string targetDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string exePath = Path.Combine(targetDir, "BotManager.exe");
+        string exePath = Path.Combine(targetDir, "BotPro.exe");
         int currentPid = Environment.ProcessId;
 
         string batPath = Path.Combine(tempRoot, "apply_update.bat");

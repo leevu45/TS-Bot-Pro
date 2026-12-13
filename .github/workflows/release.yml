@@ -28,16 +28,16 @@ jobs:
           $num = $tag.TrimStart('v')
           echo "VERSION=$num" >> $env:GITHUB_OUTPUT
 
-      - name: Build Release
-        run: dotnet build BotManager.csproj -c Release -p:Version=${{ steps.ver.outputs.VERSION }} -o publish
+      - name: Publish self-contained Windows executable
+        run: dotnet publish BotManager.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.ver.outputs.VERSION }} -o publish
 
       - name: Package zip
         shell: pwsh
         run: |
-          Compress-Archive -Path publish/BotManager.exe, publish/BotManager.dll, publish/BotManager.deps.json, publish/BotManager.runtimeconfig.json -DestinationPath BotManager-${{ github.ref_name }}.zip -Force
+          Compress-Archive -Path publish/BotPro.exe -DestinationPath BotPro-${{ github.ref_name }}.zip -Force
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: BotManager-${{ github.ref_name }}.zip
+          files: BotPro-${{ github.ref_name }}.zip
           generate_release_notes: true
